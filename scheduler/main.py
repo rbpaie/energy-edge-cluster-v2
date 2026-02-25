@@ -26,7 +26,7 @@ def query_prometheus(query: str):
     return data["data"]["result"]
 
 def get_latest_value(metric: str, node: str):
-    q = f'{metric}{{node="{node}"}}'
+    q = f'{metric}{{instance="{node}"}}'
     r = query_prometheus(q)
     if len(r) == 0:
         return None
@@ -41,17 +41,24 @@ def get_node_type(node_name):
 DEVICE_PRIORITIES = {"pi": 1.0, "jetson": 0.8, "nuc": 0.6}
 
 def get_global_metrics():
-    avg_temp = float(query_prometheus('avg(node_temperature_celsius)')[0]["value"][1])
-    p95_latency = float(query_prometheus('histogram_quantile(0.95, sum(rate(ai_task_latency_ms_bucket[5m])) by (le))')[0]["value"][1])
+    try:
+        avg_temp = float(query_prometheus('avg(node_hwmon_temp_celsius)')[0]["value"][1])
+    except Exception:
+        avg_temp = 50.0
+    try:
+        p95_latency = float(query_prometheus('histogram_quantile(0.95, sum(rate(ai_task_latency_ms_bucket[5m])) by (le))')[0]["value"][1])
+    except Exception:
+        p95_latency = 100.0
     return avg_temp, p95_latency
 
 def score_node(node_name: str, task: Task, policy: str):
-    u = get_latest_value("node_cpu_utilization", node_name) or 0.0
-    T = get_latest_value("node_temperature_celsius", node_name) or 0.0
-    f = get_latest_value("node_cpu_freq_mhz", node_name) or 1000.0
+    u = get_latest_value("node_cpu_utilization", node_name) or 0.3
+    T = get_latest_value("node_hwmon_temp_celsius", node_name) or 50.0
+    f = get_latest_value("node_cpu_scaling_frequency_hertz", node_name) or 1500000000.0
+    f = f / 1e6  # convert Hz to MHz
     q = get_latest_value("node_queue_length", node_name) or 0.0
     n = get_latest_value("node_network_rtt_ms", node_name) or 1.0
-    P = get_latest_value("node_power_watts", node_name) or 2.0
+    P = get_latest_value("node_power_watts", node_name) or 3.4
 
     r_t = 80.0 if task.model == "mobilenet_v3" else 120.0
 
@@ -64,7 +71,7 @@ def score_node(node_name: str, task: Task, policy: str):
 
     X = np.array([[u, T, q, f, P]])
     E_hat = energy_model.predict(X)[0]
-    L_hat = n + (r_t / f) * (1 + q)
+    L_hat = n + (r_t / max(f, 1.0)) * (1 + q)
 
     Tmax = CONFIG["scheduler"]["Tmax_c"]
     device_bias = DEVICE_PRIORITIES.get(get_node_type(node_name), 1.0)
@@ -83,24 +90,32 @@ def score_node(node_name: str, task: Task, policy: str):
         "Lmax": CONFIG["scheduler"]["Lmax_ms"]
     }
 
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
 @app.post("/infer")
-def infer(task: Task):
+async def infer(task: Task):
     avg_temp, p95_latency = get_global_metrics()
     policy = policy_engine.decide(avg_temp, p95_latency)
 
     candidates = []
     for n in CONFIG["nodes"]:
-        sc = score_node(n["name"], task, policy)
-        if sc["L_hat"] <= sc["Lmax"] and sc["T"] < CONFIG["scheduler"]["Tmax_c"]:
+        try:
+            sc = score_node(n["name"], task, policy)
             candidates.append((n["name"], sc, n["url"]))
+        except Exception as e:
+            pass  # skip nodes that fail scoring
 
     if not candidates:
         raise HTTPException(status_code=503, detail="No available nodes")
 
     selected = min(candidates, key=lambda x: x[1]["score"])
 
-    res = requests.post(selected[2], json=task.dict(), timeout=10)
-    if res.status_code != 200:
-        raise HTTPException(status_code=502, detail="Inference node failed")
-
-    return {"node": selected[0], "metrics": selected[1], "result": res.json()}
+    try:
+        res = requests.post(selected[2], json=task.dict(), timeout=10)
+        if res.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Inference node {selected[0]} returned {res.status_code}")
+        return {"node": selected[0], "policy": policy, "metrics": selected[1], "result": res.json()}
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=502, detail=f"Inference node {selected[0]} unreachable: {str(e)}")

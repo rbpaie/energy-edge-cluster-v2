@@ -1,0 +1,5 @@
+fastapi
+uvicorn[standard]
+prometheus_client
+onnxruntime>=1.17.0
+numpy

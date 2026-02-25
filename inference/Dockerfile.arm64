@@ -1,0 +1,8 @@
+FROM --platform=linux/arm64 python:3.11-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+COPY requirements.arm64.txt .
+RUN pip install --no-cache-dir -r requirements.arm64.txt
+COPY app.py onnx_infer.py /app/
+EXPOSE 8080 8001
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]

@@ -1,0 +1,33 @@
+version: "3.9"
+services:
+  inference:
+    image: energy-edge/inference:arm64
+    pull_policy: never
+    build:
+      context: ../inference
+      dockerfile: Dockerfile.arm64
+    container_name: inference-${NODE_ID:-ubnt1}
+    restart: unless-stopped
+    environment:
+      - NODE_ID=${NODE_ID:-ubnt1}
+    volumes:
+      - ${MODELS_DIR:-/home/ubnt/energy-edge/models}:/models:ro
+    ports:
+      - "8080:8080"
+      - "8001:8001"
+
+  node_exporter:
+    image: prom/node-exporter:latest
+    pull_policy: never
+    container_name: node_exporter
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"

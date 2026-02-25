@@ -1,0 +1,35 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+scrape_configs:
+  - job_name: "node_exporter"
+    static_configs:
+      - targets: ["192.168.0.111:9100"]
+        labels: {instance: "ubnt1"}
+      - targets: ["192.168.0.112:9100"]
+        labels: {instance: "ubnt2"}
+      - targets: ["192.168.0.113:9100"]
+        labels: {instance: "ubnt3"}
+      - targets: ["192.168.0.114:9100"]
+        labels: {instance: "ubnt4"}
+      - targets: ["192.168.0.115:9100"]
+        labels: {instance: "ubnt5"}
+      - targets: ["192.168.0.116:9100"]
+        labels: {instance: "ubnt6"}
+      - targets: ["192.168.0.117:9100"]
+        labels: {instance: "ubnt7"}
+
+  - job_name: "inference"
+    static_configs:
+      - targets: ["192.168.0.112:8001"]
+        labels: {instance: "ubnt2"}
+      - targets: ["192.168.0.113:8001"]
+        labels: {instance: "ubnt3"}
+      - targets: ["192.168.0.114:8001"]
+        labels: {instance: "ubnt4"}
+      - targets: ["192.168.0.115:8001"]
+        labels: {instance: "ubnt5"}
+      - targets: ["192.168.0.116:8001"]
+        labels: {instance: "ubnt6"}
+      - targets: ["192.168.0.117:8001"]
+        labels: {instance: "ubnt7"}

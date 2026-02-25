@@ -1,0 +1,32 @@
+nodes:
+  - name: ubnt2
+    type: pi
+    url: http://192.168.0.112:8080/infer
+  - name: ubnt3
+    type: pi
+    url: http://192.168.0.113:8080/infer
+  - name: ubnt4
+    type: pi
+    url: http://192.168.0.114:8080/infer
+  - name: ubnt5
+    type: pi
+    url: http://192.168.0.115:8080/infer
+  - name: ubnt6
+    type: pi
+    url: http://192.168.0.116:8080/infer
+  - name: ubnt7
+    type: pi
+    url: http://192.168.0.117:8080/infer
+prometheus:
+  url: http://prometheus:9090
+scheduler:
+  Lmax_ms: 250
+  Tmax_c: 75
+  weights:
+    wE: 0.6
+    wL: 0.3
+    wT: 0.1
+power_model:
+  P_idle_W: 3.4
+  util_coefficient: 0.6
+  P_max_W: 7.5
